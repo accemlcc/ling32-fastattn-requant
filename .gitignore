@@ -1,0 +1,6 @@
+ling32-requant
+*.o
+*.gguf
+*.log
+*.kld
+*.lp
