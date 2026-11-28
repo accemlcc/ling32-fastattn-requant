@@ -58,7 +58,22 @@ Measured with `gufo bench` (`-p 512,2048,4096 -n 128 -r 1`, Vision enabled) and 
 | **`q4q6`** | **`44.7`** / **`43.5`** / **`42.3 tok/s`** *(+23%)* | **`1,945`** / **`1,845 tok/s`** | `61.7` / **`57.3`** / `45.1 tok/s` | `72.0%` / `45.5%` |
 
 **Note on MTP vs. Plain Decode:**
-Because the embedded `blk.42` MTP head is trained against the unquantized trunk, `q6q6` preserves nearly identical MTP draft acceptance (`87%` / `64%`) and yields the highest sustained MTP decode speed on long prompts (`50.0–61.6 tok/s`). When running plain autoregressive decode (without `--speculative mtp`), `q4q6` delivers the full **+23%** decode speedup (**`43.5–44.7 tok/s`**) plus a slight prefill boost (**`1,945 tok/s`** `pp2048`).
+Because the embedded `blk.42` MTP head is trained against the unquantized trunk, `q6q6` preserves nearly identical MTP draft acceptance (`87%` / `64%`) and yields the highest sustained MTP decode speed on short/medium prompts (`50.0–61.6 tok/s`). When running plain autoregressive decode (without `--speculative mtp`), `q4q6` delivers the full **+23%** decode speedup (**`43.5–44.7 tok/s`**) plus a slight prefill boost (**`1,945 tok/s`** `pp2048`).
+
+### 3. Caveat — Long-Context Agentic Reasoning Stability (12K–22K+ Tokens)
+
+> **Important:** Short-context Wikipedia PPL/KLD (`c=512`, mean KLD `0.0250` for `q6q6`) does **not** capture state-drift over long multi-turn reasoning chains in Ling-3.2-air's 35 recurrent KDA layers.
+
+In an A/B test on a real 12K–22K multi-turn agentic session (default sampling `temperature=1.0, top_p=0.95, top_k=20`, no repetition/presence penalties, no reasoning budget, `--speculative mtp`, `max_tokens=3000`, 3 fixed seeds × with/without tools):
+
+| Variant | Clean Finishes (`< 3000 tok`) | Mean Reasoning Tokens | Live MTP Speed (`12K` ctx) | Notes |
+| --- | ---: | ---: | ---: | --- |
+| **Orig `Q4_K_M`** | **6 / 6 (100%)** | **1,716 tok** | `35.7–39.4 tok/s` | Every run finished cleanly with valid tool calls |
+| **`q6q6`** | **3 / 6 (50%)** | `> 2,250 tok` *(3× capped)* | `36.4–42.4 tok/s` | Hit `max_tokens=3000` in 3/6 runs; entered a runaway repetition loop at 22K context without penalties |
+
+**Recommendation:**
+- For **long-context agentic / multi-turn thinking workloads (12K+ tokens)** with `--speculative mtp`, **stay on the unmodified `Q4_K_M`** (keeping the 350 dense KDA/MLA/shexp projections in `Q8_0`). With MTP at long context, the real-world speed difference is only ~2–3 tok/s while reasoning termination stays significantly more reliable without needing penalties or hard reasoning budgets.
+- Use `ling32-fastattn-requant` primarily for **short-to-medium context**, **non-thinking** (`enable_thinking=false`), or **plain autoregressive** throughput benchmarks where the +11% to +23% decode speedup matters most.
 
 ---
 
