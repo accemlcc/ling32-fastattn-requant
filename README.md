@@ -27,9 +27,9 @@ Everything else remains **100% untouched**:
 
 | Preset | 350 Trunk Dense Projections | Size Delta (Shards 1+2) | Active Traffic/tok | Recommendation |
 | --- | --- | ---: | ---: | --- |
-| **`q6q6`** *(default)* | All 350 → **`Q6_K`** | `−0.65 GB` | `4.05 GiB` *(−13.4%)* | **Recommended with `--speculative mtp`** — lowest KLD (`0.0250`), full MTP acceptance (`87%`/`64%`) |
-| **`q5q6`** | KDA `attn_{q,k,v,output}` + `shexp` → **`Q5_K`**; MLA + `ssm_{f,g}_a` + dense FFN → **`Q6_K`** | `−0.88 GB` | `3.84 GiB` *(−17.8%)* | **Balanced all-rounder** — strong plain (`41.7 tok/s`) & MTP (`62.7 tok/s`) with tiny KLD (`0.0349`) |
-| **`q4q6`** | All KDA (`attn_{q,k,v,output}` + `ssm_{f,g}_a`) + `shexp` → **`Q4_K`**; MLA + dense FFN → **`Q6_K`** | `−1.29 GB` | `3.45 GiB` *(−26.2%)* | **Max plain decode & prefill speed** (`44.7 tok/s` plain, `1,945 tok/s` `pp2048`), still very low KLD (`0.0657`) |
+| **`q6q6`** *(default)* | All 350 → **`Q6_K`** | `−0.65 GB` | `4.05 GiB` *(−13.4%)* | **Recommended with `--speculative mtp`** — lowest KLD (`0.0291`), `94.78%` Top-1, practically identical PPL (`5.7550` vs `5.7496`) |
+| **`q5q6`** | KDA `attn_{q,k,v,output}` + `shexp` → **`Q5_K`**; MLA + `ssm_{f,g}_a` + dense FFN → **`Q6_K`** | `−0.88 GB` | `3.84 GiB` *(−17.8%)* | **Balanced all-rounder** — strong plain (`39.9 tok/s`) & MTP speed with low KLD (`0.0395`, `93.86%` Top-1) |
+| **`q4q6`** | All KDA (`attn_{q,k,v,output}` + `ssm_{f,g}_a`) + `shexp` → **`Q4_K`**; MLA + dense FFN → **`Q6_K`** | `−1.29 GB` | `3.45 GiB` *(−26.2%)* | **Max plain decode speed** (`44.3` / `43.1 tok/s` plain, +21%), still low KLD (`0.0683`, `91.75%` Top-1) |
 
 ---
 
@@ -37,30 +37,28 @@ Everything else remains **100% untouched**:
 
 ### 1. Quality — 6-Language Post-Cutoff Wikipedia KLD & PPL (vs. Original `Q4_K_M`)
 
-Evaluated across **6 languages** (`en`, `fr`, `de`, `es`, `it`, `fi`; `c=512`, 10 chunks/lang = **15,300 scored tokens**; self-KLD check `0.00000` / `100.00%` Top-1) using `ling32-gufo-extension` on `gfx1151`:
+Evaluated across **6 languages** (`en`, `fr`, `de`, `es`, `it`, `fi`; `c=512`, 10 chunks/lang = **15,300 scored tokens**) using `ling32-gufo-extension` (`de54885`, with the interleaved M-RoPE `ggml-org/llama.cpp#33079` fix) on `gfx1151`:
 
 | Variant | EN KLD | FR KLD | DE KLD | ES KLD | IT KLD | FI KLD | **Mean PPL** | **Mean KLD** | **Mean Top-1** |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Orig `Q4_K_M` | `0.00000` | `0.00000` | `0.00000` | `0.00000` | `0.00000` | `0.00000` | `5.7882` | `0.00000` | `100.00%` |
-| **`q6q6` (default)** | `0.03242` | `0.03227` | `0.02760` | `0.01900` | `0.02344` | `0.01509` | **`5.7691`** | **`0.02497`** | **`94.69%`** |
-| **`q5q6`** | `0.04071` | `0.04368` | `0.04221` | `0.02387` | `0.03643` | `0.02241` | **`5.7559`** | **`0.03489`** | **`93.57%`** |
-| **`q4q6`** | `0.08563` | `0.06817` | `0.08246` | `0.04414` | `0.06723` | `0.04656` | **`5.7029`** | **`0.06570`** | **`91.36%`** |
+| Orig `Q4_K_M` | `0.00000` | `0.00000` | `0.00000` | `0.00000` | `0.00000` | `0.00000` | **`5.7496`** | `0.00000` | `100.00%` |
+| **`q6q6` (default)** | `0.04021` | `0.04146` | `0.04019` | `0.01487` | `0.02418` | `0.01363` | **`5.7550`** | **`0.02909`** | **`94.78%`** |
+| **`q5q6`** | `0.05675` | `0.05460` | `0.04981` | `0.02110` | `0.03605` | `0.01891` | **`5.6789`** | **`0.03954`** | **`93.86%`** |
+| **`q4q6`** | `0.09543` | `0.08969` | `0.09001` | `0.04139` | `0.05755` | `0.03555` | **`5.6804`** | **`0.06827`** | **`91.75%`** |
 
 ### 2. Speed — Gufo `ling32-gufo-extension` on AMD Strix Halo (`gfx1151`, ROCm 10.1)
 
-Measured with `gufo bench` (`-p 512,2048,4096 -n 128 -r 1`, Vision enabled) and `ling32_eval_probe --mtp 2`:
+Measured with `gufo bench` (`-p 512,2048,4096 -n 128 -r 1`, Vision enabled, **plain autoregressive decode without MTP**) and `ling32_eval_probe --mtp 2` (with native `blk.42` MTP):
 
-| Variant | Plain `tg128` (`p512` / `p2048` / `p4096`) | `pp2048` / `pp4096` | **MTP `K=2`** (`cap` / `math` / `long`) | MTP Acc (`cap` / `long`) |
+| Variant | Plain `tg128` (`p2048` / `p4096`, no MTP) | `pp2048` / `pp4096` | **MTP `K=2`** (`cap` / `math` / `long`) | MTP Acc (`cap` / `long`) |
 | --- | --- | --- | --- | --- |
-| Orig `Q4_K_M` | `36.4` / `35.5` / `34.7 tok/s` | `1,926` / `1,828 tok/s` | `56.9` / `50.3` / `47.9 tok/s` | `87.0%` / `66.7%` |
-| **`q6q6` (default)** | `38.5` / **`39.5`** / `38.5 tok/s` *(+11%)* | `1,864` / `1,739 tok/s` | **`61.6`** / `53.3` / **`50.0 tok/s`** | **`87.0%` / `64.3%`** |
-| **`q5q6`** | **`41.7`** / **`40.7`** / `39.5 tok/s` *(+15%)* | `1,844` / `1,810 tok/s` | **`62.7`** / `55.1` / **`49.3 tok/s`** | `79.2%` / `58.6%` |
-| **`q4q6`** | **`44.7`** / **`43.5`** / **`42.3 tok/s`** *(+23%)* | **`1,945`** / **`1,845 tok/s`** | `61.7` / **`57.3`** / `45.1 tok/s` | `72.0%` / `45.5%` |
+| Orig `Q4_K_M` | `35.5` / `34.8 tok/s` | `1,940` / `1,883 tok/s` | `56.9` / `50.3` / `47.9 tok/s` | `87.0%` / `66.7%` |
+| **`q6q6` (default)** | **`39.5`** / `38.3 tok/s` *(+11%)* | `1,860` / `1,787 tok/s` | **`61.6`** / `53.3` / **`50.0 tok/s`** | **`87.0%` / `64.3%`** |
+| **`q5q6`** | **`39.9`** / `38.9 tok/s` *(+12%)* | `1,850` / `1,782 tok/s` | **`62.7`** / `55.1` / **`49.3 tok/s`** | `79.2%` / `58.6%` |
+| **`q4q6`** | **`43.1`** / **`42.0 tok/s`** *(+21%)* | `1,879` / `1,843 tok/s` | `61.7` / **`57.3`** / `45.1 tok/s` | `72.0%` / `45.5%` |
 
 **Note on MTP vs. Plain Decode:**
-Because the embedded `blk.42` MTP head is trained against the unquantized trunk, `q6q6` preserves nearly identical MTP draft acceptance (`87%` / `64%`) and yields the highest sustained MTP decode speed on long prompts (`50.0–61.6 tok/s`). When running plain autoregressive decode (without `--speculative mtp`), `q4q6` delivers the full **+23%** decode speedup (**`43.5–44.7 tok/s`**) plus a slight prefill boost (**`1,945 tok/s`** `pp2048`).
-
-> **Note on RoPE fix (`ggml-org/llama.cpp#33079`):** The KLD/PPL numbers above were measured prior to fixing the interleaved M-RoPE pairing (`(2i, 2i+1)`) in `ling32-gufo-extension` (updated numbers will follow once re-measured on the fixed runtime). Make sure you run `ling32-gufo-extension` with the interleaved M-RoPE fix to avoid long-context repetition loops.
+`gufo bench` measures plain autoregressive decode (`mtp=off`). When serving with `--speculative mtp` (embedded `blk.42`), `q6q6` preserves nearly identical MTP draft acceptance (`87%` / `64%`) and delivers **`50.0–61.6 tok/s`** on short/medium prompts. Without MTP, `q4q6` delivers up to **+21–22%** plain decode speedup (`43.1–44.3 tok/s`). Make sure to run `ling32-gufo-extension >= de54885` (with the `ggml-org/llama.cpp#33079` interleaved M-RoPE fix).
 
 ---
 
